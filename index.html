@@ -43,7 +43,7 @@ footer{justify-content:center}
 .heart{position:absolute;bottom:0;font-size:52px;color:var(--hot);animation:up 3s ease-out forwards;pointer-events:none}
 @keyframes up{to{transform:translateY(-70vh) scale(1.5);opacity:0}}
 #note{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#2a1026;padding:10px 16px;border-radius:14px;max-width:90vw;z-index:5}
-@media(max-width:700px){#chat{position:absolute;inset:auto 0 76px;width:100%;height:45%;background:var(--bg);z-index:2}footer{gap:6px;padding:10px 6px;flex-wrap:wrap}footer button{padding:8px 10px;font-size:14px}}
+@media(max-width:700px){#chat{position:absolute;inset:auto 0 76px;width:100%;height:45%;background:var(--bg);z-index:2}footer{gap:6px;padding:10px 6px;flex-wrap:nowrap}footer button{padding:8px 10px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.heart{animation:fade 2s forwards}@keyframes fade{to{opacity:0}}}
 </style>
 </head>
@@ -51,16 +51,17 @@ footer{justify-content:center}
 <main id="lobby"><form id="join">
   <h1>Just us</h1>
   <p>A private call for two. Talk, share a screen, and watch together.</p>
-  <p id="roomHint"></p><button type="button" id="invite">Copy invite link</button><video hidden id="preview" autoplay muted playsinline></video>
+  <video id="preview" autoplay muted playsinline></video>
   <label for="name">Your name</label>
   <input id="name" maxlength="30" autocomplete="given-name" required>
   <button type="button" id="camBtn">Turn on camera and mic</button>
   <button class="hot" id="joinBtn">Join</button>
-  <button type="submit" id="watch">Join without camera or mic</button><details><summary>Calls blocked? Add a relay</summary>
+  <details><summary>Calls blocked? Add a relay</summary>
     <p>Enter the TURN details from your provider. Only one of you needs this. They are saved on this device only.</p>
     <label for="rUrl">Address, starting with turn: or turns:</label><input id="rUrl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="turn:example.com:3478">
     <label for="rUser">Username</label><input id="rUser" autocomplete="off" autocapitalize="off" spellcheck="false">
     <label for="rPass">Credential</label><input id="rPass" type="password" autocomplete="off">
+    <button type="button" id="rTest">Test relay</button><p id="rResult" role="status"></p>
   </details>
 </form></main>
 
@@ -68,7 +69,7 @@ footer{justify-content:center}
   <header><span id="status" role="status">Reaching the connection server</span><b id="code"></b><button id="copy">Copy invite link</button></header>
   <div id="stage">
     <video id="remote" autoplay playsinline></video>
-    <button hidden id="playNow" style="position:absolute;top:15%;left:50%;transform:translateX(-50%);z-index:1" class="hot">Tap to play video with sound</button><div id="wait"><strong id="wTitle"></strong><p id="wText"></p></div>
+    <div id="wait"><strong id="wTitle"></strong><p id="wText"></p></div>
     <video id="local" class="mirror" autoplay muted playsinline></video>
   </div>
   <aside id="chat" aria-label="Chat"><div id="log" aria-live="polite"></div>
@@ -97,7 +98,7 @@ footer{justify-content:center}
 app: {
 // Previews run in a locked frame with no camera or calling, so stop with a clear message.
 if (window !== window.top || !/^https?:$/.test(location.protocol)) {
-  document.getElementById('join').innerHTML = '<h1>Just us</h1><p>This preview cannot make calls. Put index.html on an HTTPS host such as Netlify, then open that address in your browser.</p>';
+  document.getElementById('join').innerHTML = '<h1>Just us</h1><p>This preview cannot make calls. Put index.html on an HTTPS host such as GitHub Pages or Netlify, then open that address in your browser.</p>';
   break app;
 }
 // Optional: add your own TURN server here if calls fail on some networks.
@@ -110,12 +111,12 @@ const store = { get(k){ try { return localStorage.getItem(k) } catch { return nu
 
 // The random room code in the link is the only key to the room.
 const valid = /^#[a-f0-9]{32}$/;
-
+if (!valid.test(location.hash) && valid.test(store.get('justus-room') || '')) history.replaceState(null, '', store.get('justus-room'));
 if (!valid.test(location.hash)) {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   history.replaceState(null, '', '#' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
-
+store.set('justus-room', location.hash);
 $('code').textContent = 'Room ' + location.hash.slice(-4);
 const room = 'justus-' + location.hash.slice(1);
 addEventListener('hashchange', () => location.reload());
@@ -138,14 +139,14 @@ async function openCamera() {
   }
   if (!camStream) return note('Camera and mic are blocked or missing. You can still join, watch, and chat.');
   micTrack = camStream.getAudioTracks()[0]; camTrack = camStream.getVideoTracks()[0];
-  $('preview').hidden=false; $('preview').srcObject = camStream;
+  $('preview').srcObject = camStream;
   $('camBtn').hidden = true;
 }
 // Stand-in tracks keep screen sharing possible without a camera or mic.
 function blankVideo() {
   const c = document.createElement('canvas'); c.width = 640; c.height = 360;
   const g = c.getContext('2d'), t = c.captureStream(5).getVideoTracks()[0];
-  const paint = () => { g.fillStyle = '#1a0818'; g.fillRect(0, 0, 640, 360); g.fillStyle='#fff1ee'; g.textAlign='center'; g.font='24px sans-serif'; g.fillText('Camera off',320,180) };
+  const paint = () => { g.fillStyle = '#1a0818'; g.fillRect(0, 0, 640, 360) };
   paint(); setInterval(paint, 1000); return t;
 }
 function showLocal() { $('local').srcObject = new MediaStream([outTrack]); $('local').classList.toggle('mirror', !screen); }
@@ -158,9 +159,9 @@ function state(on) {
   show();
 }
 function show() {
-  $('wait').hidden = connected; if(!$('remote').srcObject) $('playNow').hidden=true; else if(connected && ($('remote').muted || $('remote').paused)) $('playNow').hidden=false; $('copy').hidden = connected;
+  $('wait').hidden = connected; $('copy').hidden = connected;
   const [top, title, text] = connected ? ['Connected' + (theirName ? ' with ' + theirName : ''), '', '']
-    : blocked ? ['Video delayed. Retrying', 'Video hasn’t connected yet', 'The devices found each other but media isn’t flowing. Switch one of you to different Wi-Fi or mobile data. If that fails, leave and add a relay on the first screen.']
+    : blocked ? ['Network is blocking the call. Retrying', 'A network is blocking the call', 'You are both in the room, but your devices cannot reach each other. Switch one of you to different Wi-Fi or mobile data. If that fails, leave and add a relay on the first screen.']
     : found ? ['Found them. Connecting', 'Found them', 'Connecting the video now.']
     : ['Waiting for them', 'Waiting for your person', 'Send them the invite link. Both screens must show the same room code at the top.'];
   $('status').textContent = top; $('wTitle').textContent = title; $('wText').textContent = text;
@@ -188,7 +189,7 @@ function claim(seat) {
       if (seat === 'a' && !slot) return claim('b');
       $('status').textContent = 'Room is full or still closing. Retrying';
       slot = null; retry = setTimeout(start, 4000);
-    } else if (e.type === 'peer-unavailable') again();
+    } else if (e.type === 'peer-unavailable') { blocked = found = false; if (!connected) show(); again(); }
     else if (p.destroyed) { $('status').textContent = 'Cannot reach the connection server. Retrying'; retry = setTimeout(start, 4000); }
   });
 }
@@ -199,54 +200,46 @@ function again() {
 }
 function dial() {
   if (!peer || peer.destroyed || peer.disconnected) return again();
-  const old=call; call=null; old?.close();
+  const old = [call, chat]; call = chat = null; old.forEach(x => x?.close());
   const c = peer.call(room + '-a', new MediaStream([outTrack, outAudio]));
   if (c) attach(c);
-  if(!chat || (!chat.open && Date.now()>nextChat)) openChat();
+  const d = peer.connect(room + '-a', { reliable: true });
+  if (d) wire(d);
   clearTimeout(retry); retry = setTimeout(() => { if (!connected) dial() }, 30000);
 }
 function attach(c) {
-  const old = call; call = c; old?.close(); $('remote').srcObject=null; state(false);
+  const old = call; call = c; old?.close();
   c.on('stream', s => {
     if (c !== call) return;
     if ($('remote').srcObject !== s) $('remote').srcObject = s;
-    playRemote();
+    $('remote').play().catch(() => note('Tap the video to start it.'));
   });
   // Only report a connection once media can really flow.
   const check = () => {
     if (c !== call || !c.peerConnection) return;
     const p = c.peerConnection, up = p.connectionState === 'connected';
-    if (['failed','closed'].includes(p.connectionState)) { end(); c.close(); return; }
-    if(p.connectionState==='disconnected' && connected){state(false); again();}
-    if (up && !connected && $('remote').srcObject && $('remote').readyState>=2) state(true);
+    // Browsers do not always report a lost connection as closed, so watch for it here.
+    if (up) lostAt = 0;
+    else if (connected) {
+      lostAt ||= Date.now();
+      if (p.connectionState === 'failed' || Date.now() - lostAt > 6000) { c.close(); if (c === call) end(); return; }
+      $('status').textContent = 'Connection is weak. Holding on';
+    }
+    if (up && connected && $('status').textContent.startsWith('Connection is weak')) show();
+    if (up && !connected) state(true);
     else if (!connected && !found && p.remoteDescription) { found = true; show(); }
+    // The other side redials every 30 seconds, so an older attempt means they left.
+    if (!connected && Date.now() - began > 45000) { c.close(); if (c === call) end(); blocked = false; show(); return; }
     if (!connected && Date.now() - began > 15000 && found && !blocked) { blocked = true; show(); }
   };
-  const began = Date.now(), timer = setInterval(() => c === call ? check() : clearInterval(timer), 300);
-  const end = () => { if (c !== call) return; if (!connected && found) blocked = true; call = null; theirName = ''; $('remote').srcObject = null; state(false); again(); };
+  let lostAt = 0; const began = Date.now(), timer = setInterval(() => c === call ? check() : clearInterval(timer), 300);
+  const end = () => { if (c !== call) return; if (!connected && found) blocked = true; call = null; theirName = ''; $('remote').srcObject = null; state(false); again();
+    setTimeout(() => { if (!call && !connected && blocked) { blocked = false; show(); } }, 45000); };
   c.on('close', end); c.on('error', end);
 }
-let nextChat=0;
-function openChat(){
-  if(left || slot!=='b' || !peer?.open || chat?.open) return;
-  nextChat=Date.now()+18000;
-  const d=peer.connect(room+'-a',{reliable:true,serialization:'json'});
-  if(d) wire(d);
-}
-setInterval(()=>{
-  if(connected && !chat?.open && Date.now()>nextChat) openChat();
-},1500);
-function chatStatus(){
-  $('msg').placeholder=chat?.open?'Message':'Connecting chat…';
-  $('send').querySelector('button').disabled=!chat?.open;
-}
-chatStatus();
 function wire(d) {
-  const old = chat; chat = d; old?.close(); chatStatus();
-  const ready=()=>{if(chat===d){chatStatus();d.send({type:'name',text:$('name').value.trim()})}};
-  d.on('open',ready); if(d.open) ready();
-  const reset=()=>{if(chat===d){chat=null;nextChat=Date.now()+2500;chatStatus()}};
-  d.on('close',reset);d.on('error',reset);
+  const old = chat; chat = d; old?.close();
+  d.on('open', () => d.send({ type: 'name', text: $('name').value.trim() }));
   d.on('data', m => {
     if (d !== chat || !m) return;
     const text = String(m.text ?? '').slice(0, 2000);
@@ -278,26 +271,45 @@ function silent() { return silent.t ||= ctx.createMediaStreamDestination().strea
 $('name').value = store.get('justus-name') || '';
 try { const v = JSON.parse(store.get('justus-relay')); if (v) { $('rUrl').value = v.urls; $('rUser').value = v.username; $('rPass').value = v.credential; } } catch {}
 $('camBtn').onclick = openCamera;
+// Returns the relay settings, null when empty, or false when something is wrong.
+function readRelay() {
+  const url = $('rUrl').value.trim(), username = $('rUser').value.trim(), credential = $('rPass').value.trim();
+  if (!url && !username && !credential) return null;
+  if (!/^turns?:[^\s:?]+(:\d+)?(\?transport=(udp|tcp))?$/.test(url)) { note('The relay address should look like turn:example.com:3478'); return false; }
+  if (!username || !credential) { note('The relay needs a username and credential.'); return false; }
+  return { urls: url, username, credential };
+}
+// Asks the relay for an address. Getting one proves the details work from this device.
+$('rTest').onclick = async () => {
+  const r = readRelay(); if (!r) { if (r === null) note('Fill in the relay details first.'); return; }
+  $('rTest').disabled = true; $('rResult').textContent = 'Testing';
+  let pc, ok = false;
+  try {
+    pc = new RTCPeerConnection({ iceServers: [r], iceTransportPolicy: 'relay' });
+    ok = await new Promise(async done => {
+      setTimeout(() => done(false), 12000);
+      pc.onicecandidate = e => { if (e.candidate?.candidate) done(true); else if (!e.candidate) done(false); };
+      pc.createDataChannel('test'); await pc.setLocalDescription(await pc.createOffer());
+    });
+  } catch {}
+  pc?.close(); $('rTest').disabled = false;
+  $('rResult').textContent = ok ? 'Relay works. Click Join.' : 'Relay failed. Check all three boxes and your free allowance.';
+};
 $('join').onsubmit = async e => {
   e.preventDefault(); if ($('joinBtn').disabled) return; $('joinBtn').disabled = true;
   store.set('justus-name', $('name').value.trim());
-  const url = $('rUrl').value.trim();
-  if (url && !/^turns?:[^\s:?]+(:\d+)?(\?transport=(udp|tcp))?$/.test(url)) { $('joinBtn').disabled = false; return note('The relay address should look like turn:example.com:3478'); }
-  const saved = url ? { urls: url, username: $('rUser').value.trim(), credential: $('rPass').value } : null;
-  if (saved && !(saved.username && saved.credential)) { $('joinBtn').disabled = false; return note('The relay needs a username and credential.'); }
+  const saved = readRelay();
+  if (saved === false) { $('joinBtn').disabled = false; return; }
   store.set('justus-relay', JSON.stringify(saved)); relay = saved ? [saved] : [];
-  ctx = new AudioContext(); ctx.resume().catch(()=>{});
-  if (e.submitter === $('watch')) {
-    camStream?.getTracks().forEach(t=>t.stop()); camTrack=micTrack=null;
-  } else if (!camStream) await openCamera();
+  ctx = new AudioContext();
+  if (!camStream) await openCamera();
   outTrack = camTrack || (stopShare.blank = blankVideo()); outAudio = micTrack || silent();
   $('mic').disabled = !micTrack; $('cam').disabled = !camTrack;
   $('preview').srcObject = null; $('lobby').hidden = true; $('app').hidden = false;
   if (innerWidth <= 700) $('chat').hidden = true;
   showLocal(); start();
 };
-$('roomHint').textContent=$('code').textContent+' · Check that both screens show this code. Share the full link to join together.';
-$('invite').onclick = $('copy').onclick = async () => {
+$('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); note('Invite link copied. Send it only to your person.') }
   catch { note('Copy the link from the address bar.') }
 };
@@ -314,7 +326,6 @@ $('share').onclick = async () => {
   try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } },
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }) }
   catch (e) { if (e.name !== 'NotAllowedError') note('Screen sharing failed: ' + e.message); return }
-  if(!s.getAudioTracks().length) note('Sharing video only. For sound, share a browser tab with tab audio enabled.');
   screen = s; outTrack = s.getVideoTracks()[0]; outTrack.onended = stopShare;
   if (s.getAudioTracks().length) {
     // Send the mic and the shared tab's sound as one track.
@@ -332,14 +343,7 @@ $('send').onsubmit = e => {
   e.preventDefault(); const text = $('msg').value.trim();
   if (text && post({ type: 'chat', text })) { say(text, true); $('msg').value = '' }
 };
-async function playRemote(){
-  const v=$('remote');
-  if(!v.srcObject)return;
-  v.muted=false;
-  try{await v.play();$('playNow').hidden=true}
-  catch{v.muted=true; $('playNow').hidden=false; v.play().catch(()=>{})}
-}
-$('stage').onclick=playRemote;
+$('stage').onclick = () => $('remote').play().catch(() => {});
 $('leave').onclick = () => { left = true; peer?.destroy(); location.reload() };
 addEventListener('pagehide', () => { left = true; peer?.destroy() });
 addEventListener('pageshow', e => { if (e.persisted) location.reload() });
