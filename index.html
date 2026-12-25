@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dCPZ2Ve3E7w98YAZRHpi6ufc0NhZgknak1MQ3IlLpbI='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ocq5AHVLyPvED5LBXAFHWrP8dLR28QJWfMhnBuobWJQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Just us</title>
 <style>
 :root{color-scheme:dark;--bg:#2a1026;--deep:#1a0818;--panel:#3d1a37;--ink:#fff1ee;--soft:#dcb6c8;--hot:#ff7d6b}
@@ -73,12 +73,17 @@ footer{flex-wrap:wrap}
 <p id="help"></p>
 <div id="host">
 <label for="inviteText">Guest link</label><input readonly id="inviteText" aria-label="Guest link">
-<button id="inviteHome">1. Copy invite link</button>
-<button id="copyKey">2. Copy call key</button>
+<button id="shareHome" class="hot" hidden>Share invite</button>
+<button id="inviteHome">Copy invite link</button>
+<button id="copyKey">Copy call key</button>
 </div>
 <div id="guest" hidden><label for="key">Call key</label>
 <input id="key" type="password" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Paste the key from your host"></div>
-<details open><summary>Joining on iPhone or Mac</summary><p>Open in Safari or Chrome, outside messaging apps. On the next screen, turn off Camera and Microphone before joining. Enable them one at a time in the call.</p><p>If access is denied, check permissions for meet.livekit.io. To share a video, use desktop Chrome on your Mac.</p></details>
+<details id="restore"><summary>Already in a call? Recover invite</summary>
+<p>For the latest Just Us rooms, copy the full meet.livekit.io address from your call tab. Paste it here only. This page checks it locally and clears the field.</p>
+<label for="address">Private meeting address</label><input type="password" id="address" autocomplete="off" spellcheck="false">
+<button id="recover">Restore host controls</button><p id="result" role="status"></p></details>
+<details><summary>Joining on iPhone or Mac</summary><p>Open in Safari or Chrome, outside messaging apps. On the next screen, turn off Camera and Microphone before joining. Enable them one at a time in the call.</p><p>If access is denied, check permissions for meet.livekit.io. To share a video, use desktop Chrome on your Mac.</p></details>
 <button class="hot" id="enter" disabled>Join encrypted call</button>
 <p id="feedback" role="status"></p>
 <small>Opens LiveKit Meet’s public demo with media encryption enabled. Only share the Just Us invite. The LiveKit address contains your key.</small>
@@ -95,20 +100,38 @@ const base=location.origin+location.pathname;
 const invited=location.hash.length>1;
 const tag=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
 let id=location.hash.slice(1);
-const secret=invited?'':rand();
+let secret=invited?'':rand();
 const valid=/^[a-f0-9]{32}$/;
 let invite='';
 $('inviteHome').disabled=$('copyKey').disabled=true;
 if(!invited && crypto.subtle)tag('invite/'+secret).then(code=>{
- id=code;invite=base+'?v=secure4#'+id; $('inviteText').value=invite;
+ id=code;invite=base+'?v=secure5#'+id; $('inviteText').value=invite;
  $('inviteHome').disabled=$('copyKey').disabled=$('enter').disabled=false;
- info('Room '+id.slice(-6)+' · Keep this tab open to retry.');
+ info('Room '+id.slice(-6)+' · Return to this tab to invite people during the call.');
 });
 const info=text=>$('feedback').textContent=text;
 $('badge').textContent=invited?'Guest':'Host';
 $('host').hidden=invited;$('guest').hidden=!invited;
 $('help').textContent=invited?'Ask the host for the separate call key. Use the link and key from the same host session.':'Send the link first. Send the key separately using another trusted channel.';
 $('newRoom').onclick=()=>location.replace(base+'?new='+rand().slice(0,10));
+$('restore').hidden=invited;
+$('shareHome').hidden=invited||!navigator.share;
+$('shareHome').onclick=async()=>{
+ if(!invite)return;
+ try{await navigator.share({title:'Just us',text:'Join my Just Us call. I’ll send the key separately.',url:invite});info('Send the call key separately.')}
+ catch(e){if(e.name!=='AbortError')info('Sharing unavailable. Use Copy invite link.')}
+};
+$('recover').onclick=async()=>{
+ const raw=$('address').value.trim();$('address').value='';
+ try{
+ const u=new URL(raw), k=u.hash.slice(1);
+ if(u.origin!=='https://meet.livekit.io'||!valid.test(k)||u.pathname!=='/rooms/'+await tag('room/'+k))throw Error();
+ id=await tag('invite/'+k); secret=k;invite=base+'?v=secure5#'+id;$('inviteText').value=invite;
+ $('restore').open=false;$('result').textContent='';info('Room '+id.slice(-6)+' restored. Send the link and key separately.');
+ $('help').textContent='Invite someone to your current meeting. Send the key separately.';
+ $('inviteText').scrollIntoView({block:'center'});
+ }catch{$('result').textContent='This address does not match a recent Just Us room. Copy the full call address including the part after #.'}
+};
 window.onhashchange=()=>location.reload();
 async function copy(value,msg){
  try{await navigator.clipboard.writeText(value);info(msg)}
@@ -129,8 +152,8 @@ $('enter').onclick=async()=>{
  // LiveKit Meet app/page.tsx encrypted room route. Hex keys are URL-safe.
  $('key').value='';
  const url='https://meet.livekit.io/rooms/'+room+'#'+pass;
- const link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';link.href=url;link.click();
- $('enter').disabled=false;info('Call opens in a new tab. If blocked, allow pop-ups for this page and try again.');
+ document.title='Just us · Invite guests';const link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';link.href=url;link.click();
+ $('enter').disabled=false;info('Meeting opens in a new tab. Come back here to share your invite. If blocked, allow pop-ups.');
  }catch{info('Cannot open an encrypted room in this browser.');$('enter').disabled=false}
 };
 $('key').onkeydown=e=>{if(e.key==='Enter')$('enter').click()};
