@@ -45,11 +45,42 @@ footer{justify-content:center}
 #note{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#2a1026;padding:10px 16px;border-radius:14px;max-width:90vw;z-index:5}
 @media(max-width:700px){#chat{position:absolute;inset:auto 0 76px;width:100%;height:45%;background:var(--bg);z-index:2}footer{gap:6px;padding:10px 6px;flex-wrap:nowrap}footer button{padding:8px 10px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.heart{animation:fade 2s forwards}@keyframes fade{to{opacity:0}}}
+#home,#meeting{height:100%;overflow:auto;background:radial-gradient(ellipse at 20% 0%,#55203d,transparent 60%),#200f21}
+#home{display:grid;place-items:center;padding:22px}
+.card{width:min(100%,440px);padding:12px 0}
+.brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.brand svg{width:62px;height:62px}
+small,#badge{color:#ffd6ca;font-size:14px}
+#badge{padding:6px 12px;border:1px solid #ffd6ca44;border-radius:20px}
+.card h1{font-size:52px;letter-spacing:-2px}
+.card button,.card a{display:block;width:100%;text-align:center;margin:10px 0}
+.card button{min-height:50px}
+a{color:#ffd5cd;text-underline-offset:4px}
+#meeting{display:flex;flex-direction:column}
+#meeting header{font-size:14px;justify-content:space-between;padding:6px}
+#meeting iframe{flex:1;width:100%;border:0;background:#13121c}
+#meeting button{padding:6px 10px;font-size:14px}
+#home details{border-top:1px solid #fff2;padding-top:6px}
+footer{flex-wrap:wrap}
+#preview:not([src]){max-height:180px}
 </style>
 </head>
 <body>
-<main id="lobby"><form id="join">
-  <h1>Just us</h1>
+<main id="home"><section class="card">
+<div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#ff927f"/><path fill="#38132a" d="M32 48 15 31C5 17 24 9 32 22 40 9 59 17 49 31Z"/></svg><span id="badge"></span></div>
+<h1>Just us</h1><p>Talk face to face or watch something together.</p>
+<label for="person">Your name</label><input id="person" maxlength="30" placeholder="Enter a display name" autocomplete="given-name">
+<button class="hot" id="enter" disabled>Join call</button>
+<button id="inviteHome">Copy invite link</button>
+<small>Camera and mic start off. Calls run on MiroTalk SFU. Your display name and a room ID go to MiroTalk when you join. Anyone with the link can enter.</small>
+<details><summary>How to share a video with sound</summary><p>On a computer, open the video in another Chrome tab. In the call, select the monitor icon, choose the video tab and enable tab audio. If the picker doesn’t open, use Full page.</p></details>
+<details><summary>Other ways to connect</summary><p>Both people must choose the same option. Jitsi opens separately and the host may need to sign in.</p>
+<button id="fullHome">Open MiroTalk full page</button><button id="jitsi">Open Jitsi Meet</button><button id="direct">Original direct call</button></details>
+<button id="newRoom">Create a new room</button>
+</section></main>
+<section id="meeting" hidden><header><b>Just us</b><button id="inviteCall">Copy invite</button><button id="full">Full page</button><button id="back">Leave</button></header><iframe title="MiroTalk video call" referrerpolicy="no-referrer" allow="camera; microphone; display-capture; fullscreen; autoplay; picture-in-picture; speaker-selection; screen-wake-lock" allowfullscreen></iframe></section>
+<main id="lobby" hidden><form id="join">
+  <button type="button" onclick="location.reload()">Back to Just us</button><h1>Direct call</h1>
   <p>A private call for two. Talk, share a screen, and watch together.</p>
   <video id="preview" autoplay muted playsinline></video>
   <label for="name">Your name</label>
@@ -111,15 +142,43 @@ const store = { get(k){ try { return localStorage.getItem(k) } catch { return nu
 
 // The random room code in the link is the only key to the room.
 const valid = /^#[a-f0-9]{32}$/;
-if (!valid.test(location.hash) && valid.test(store.get('justus-room') || '')) history.replaceState(null, '', store.get('justus-room'));
 if (!valid.test(location.hash)) {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   history.replaceState(null, '', '#' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
-store.set('justus-room', location.hash);
 $('code').textContent = 'Room ' + location.hash.slice(-4);
 const room = 'justus-' + location.hash.slice(1);
 addEventListener('hashchange', () => location.reload());
+// MiroTalk SFU iframe and direct join integration
+// https://docs.mirotalk.com/mirotalk-sfu/integration/
+$('badge').textContent=$('code').textContent;
+$('person').value=store.get('justus-name')||'';
+$('newRoom').onclick=()=>location.assign(location.pathname+'?new='+Date.now());
+$('inviteHome').onclick=$('inviteCall').onclick=async()=>{
+  try{await navigator.clipboard.writeText(location.href);note('Invite copied. Send it to the other person.')}
+  catch{prompt('Copy your full invite link',location.href)}
+};
+$('direct').onclick=()=>{$('home').hidden=true;$('lobby').hidden=false;$('name').value=$('person').value.trim()};
+$('back').onclick=()=>location.reload();
+async function providerRoom(provider){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(provider+room));
+ return 'justus'+Array.from(new Uint8Array(bytes).slice(0,16),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function joinHosted(full){
+ const name=$('person').value.trim() || 'Guest'+crypto.getRandomValues(new Uint16Array(1))[0];
+ store.set('justus-name',name);
+ const url=new URL('https://sfu.mirotalk.com/join');
+ url.search=new URLSearchParams({room:await providerRoom('mirotalk'),name,audio:'0',video:'0',screen:'0',notify:'0'});
+ if(full)return location.assign(url.href);
+ $('home').hidden=true;$('meeting').hidden=false;
+ const frame=document.querySelector('#meeting iframe');frame.src=url.href;
+ $('full').onclick=()=>{frame.remove();location.assign(url.href)};
+}
+$('jitsi').onclick=async()=>location.assign('https://meet.jit.si/'+await providerRoom('jitsi'));
+$('enter').onclick=()=>joinHosted(false);
+$('enter').disabled=false;
+$('fullHome').onclick=()=>joinHosted(true);
+$('person').onkeydown=e=>{if(e.key==='Enter')$('enter').click()};
 
 let camStream, micTrack, camTrack, outTrack, outAudio, screen, mixer, ctx;
 let peer, slot, call, chat, retry, left = false, connected = false, found = false, blocked = false, relay = [], theirName = '';
