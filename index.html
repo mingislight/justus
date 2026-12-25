@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ocq5AHVLyPvED5LBXAFHWrP8dLR28QJWfMhnBuobWJQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lV60rWYUDcQzloOe4PORpgEcrS+GxMRGW5r7VlCRBNY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Just us</title>
 <style>
 :root{color-scheme:dark;--bg:#2a1026;--deep:#1a0818;--panel:#3d1a37;--ink:#fff1ee;--soft:#dcb6c8;--hot:#ff7d6b}
@@ -72,7 +72,8 @@ footer{flex-wrap:wrap}
 <h1>Just us</h1><p>Talk face to face or watch something together.</p>
 <p id="help"></p>
 <div id="host">
-<label for="inviteText">Guest link</label><input readonly id="inviteText" aria-label="Guest link">
+<label for="inviteText">Guest link</label><input readonly type="password" autocomplete="off" id="inviteText" aria-label="Guest link">
+<button id="reveal">Show invite link</button>
 <button id="shareHome" class="hot" hidden>Share invite</button>
 <button id="inviteHome">Copy invite link</button>
 <button id="copyKey">Copy call key</button>
@@ -100,19 +101,33 @@ const base=location.origin+location.pathname;
 const invited=location.hash.length>1;
 const tag=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
 let id=location.hash.slice(1);
-let secret=invited?'':rand();
+let secret=invited?'':rand(), mediaKey=invited?'':rand();
+const enc=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+const dec=text=>Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+const bytes=hex=>Uint8Array.from(hex.match(/../g),n=>parseInt(n,16));
+const hex=data=>Array.from(new Uint8Array(data),n=>n.toString(16).padStart(2,'0')).join('');
+const kek=(k,op)=>crypto.subtle.importKey('raw',bytes(k),'AES-KW',false,[op]);
+async function wrap(k,m){
+ const value=await crypto.subtle.importKey('raw',bytes(m),'AES-GCM',true,['encrypt']);
+ return enc(await crypto.subtle.wrapKey('raw',value,await kek(k,'wrapKey'),'AES-KW'));
+}
+async function unwrap(k,i){
+ const value=await crypto.subtle.unwrapKey('raw',dec(i),await kek(k,'unwrapKey'),'AES-KW','AES-GCM',true,['encrypt']);
+ return hex(await crypto.subtle.exportKey('raw',value));
+}
+const token=/^[a-zA-Z0-9_-]{32}$/;
 const valid=/^[a-f0-9]{32}$/;
 let invite='';
 $('inviteHome').disabled=$('copyKey').disabled=true;
-if(!invited && crypto.subtle)tag('invite/'+secret).then(code=>{
- id=code;invite=base+'?v=secure5#'+id; $('inviteText').value=invite;
+if(!invited && crypto.subtle)wrap(secret,mediaKey).then(code=>{
+ id=code;invite=base+'?6#'+id; $('inviteText').value=invite;
  $('inviteHome').disabled=$('copyKey').disabled=$('enter').disabled=false;
- info('Room '+id.slice(-6)+' · Return to this tab to invite people during the call.');
-});
+ info('Room '+id.slice(-6)+' · Return here to invite guests during the call.');
+}).catch(()=>info('Cannot create an encrypted invite here. Open in Safari or Chrome using HTTPS.'));
 const info=text=>$('feedback').textContent=text;
 $('badge').textContent=invited?'Guest':'Host';
 $('host').hidden=invited;$('guest').hidden=!invited;
-$('help').textContent=invited?'Ask the host for the separate call key. Use the link and key from the same host session.':'Send the link first. Send the key separately using another trusted channel.';
+$('help').textContent=invited?'Ask the host for the separate call key. If you refresh, reopen the original invite.':'Send the link first. Send the key separately using another trusted channel.';
 $('newRoom').onclick=()=>location.replace(base+'?new='+rand().slice(0,10));
 $('restore').hidden=invited;
 $('shareHome').hidden=invited||!navigator.share;
@@ -126,33 +141,37 @@ $('recover').onclick=async()=>{
  try{
  const u=new URL(raw), k=u.hash.slice(1);
  if(u.origin!=='https://meet.livekit.io'||!valid.test(k)||u.pathname!=='/rooms/'+await tag('room/'+k))throw Error();
- id=await tag('invite/'+k); secret=k;invite=base+'?v=secure5#'+id;$('inviteText').value=invite;
- $('restore').open=false;$('result').textContent='';info('Room '+id.slice(-6)+' restored. Send the link and key separately.');
+ const fresh=rand();id=await wrap(fresh,k);secret=fresh;mediaKey=k;invite=base+'?6#'+id;$('inviteText').value=invite;
+ $('restore').open=false;$('result').textContent='';info('Room '+id.slice(-6)+' restored. Send this new link and its new key separately.');
  $('help').textContent='Invite someone to your current meeting. Send the key separately.';
  $('inviteText').scrollIntoView({block:'center'});
  }catch{$('result').textContent='This address does not match a recent Just Us room. Copy the full call address including the part after #.'}
 };
+$('reveal').onclick=()=>{const el=$('inviteText');el.type=el.type==='password'?'text':'password';$('reveal').textContent=el.type==='password'?'Show invite link':'Hide invite link'};
+if(invited && token.test(id))history.replaceState(null,'',location.pathname+'?6');
 window.onhashchange=()=>location.reload();
 async function copy(value,msg){
  try{await navigator.clipboard.writeText(value);info(msg)}
  catch{prompt('Copy this privately',value)}
 }
 $('inviteHome').onclick=()=>copy(invite,'Link copied. Send it before copying the key.');
-$('copyKey').onclick=()=>copy(secret,'Key copied. Send it separately, then clear your clipboard.');
-$('enter').disabled=!valid.test(id)||!crypto.subtle;
-if(invited && valid.test(id))info('Room '+id.slice(-6));
-if((invited&&!valid.test(id))||!crypto.subtle)info('Invalid invite or unsupported browser. Open a new room over HTTPS.');
+$('copyKey').onclick=()=>copy(enc(bytes(secret)),'Key copied. Send it separately, then clear your clipboard.');
+$('enter').disabled=!token.test(id)||!crypto.subtle;
+if(invited && token.test(id))info('Room '+id.slice(-6));
+if((invited&&!token.test(id))||!crypto.subtle)info('Invalid invite or unsupported browser. Open a new room over HTTPS.');
 $('enter').onclick=async()=>{
- const pass=secret||$('key').value.trim().toLowerCase();
- if(!valid.test(pass))return info('Paste the 32-character call key, not the link.');
+ const entered=$('key').value.trim();
+ if(invited&&!/^[A-Za-z0-9_-]{22}$/.test(entered))return info('Paste the separate 22-character key.');
+ const pass=secret||hex(dec(entered));
+ if(!valid.test(pass))return info('Paste the 22-character call key, not the link.');
  $('enter').disabled=true;
  try{
- if(await tag('invite/'+pass)!==id){$('enter').disabled=false;return info('This key does not match the invite. Check both with your host.')}
- const room=await tag('room/'+pass);
+ let media;try{media=await unwrap(pass,id);if(invited&&enc(bytes(pass))!==entered)throw Error()}catch{$('enter').disabled=false;return info('This key does not match the invite. Check both with your host.')}
+ const room=await tag('room/'+media);
  // LiveKit Meet app/page.tsx encrypted room route. Hex keys are URL-safe.
  $('key').value='';
- const url='https://meet.livekit.io/rooms/'+room+'#'+pass;
- document.title='Just us · Invite guests';const link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';link.href=url;link.click();
+ const url='https://meet.livekit.io/rooms/'+room+'#'+media;
+ if(!invited)document.title='Just us · Invite guests';const link=document.createElement('a');link.target='_blank';link.rel='noopener noreferrer';link.href=url;link.click();
  $('enter').disabled=false;info('Meeting opens in a new tab. Come back here to share your invite. If blocked, allow pop-ups.');
  }catch{info('Cannot open an encrypted room in this browser.');$('enter').disabled=false}
 };
