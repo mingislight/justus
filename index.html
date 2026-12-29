@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PkvWh7mPggHr4NES8hKP3wy4nfZWjuv9JNw9wVjrtZY=' 'sha256-Eu31S/o4US6lWzxV/kn0Cr4CEDmUp+CxdC1JjOBKA/k='; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src blob:; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PkvWh7mPggHr4NES8hKP3wy4nfZWjuv9JNw9wVjrtZY=' 'sha256-XYewSo2m0q1Lvjw3Z6xsq1APgoD4DYnkrBTJYleSxtA='; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src blob:; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#0e3b3a">
 <style>
 :root{--deep:#0e3b3a;--deeper:#082726;--panel:#f6f9f4;--ink:#10292a;--soft:#4c6564;--line:#cfdcd6;--hot:#ff7a45;--mist:#cfe6df;--bad:#c2321a}
@@ -60,7 +60,15 @@ label{display:grid;gap:6px;font-weight:600;font-size:15px}
 .copy strong{grid-column:1/-1}
 .copy span{overflow-wrap:anywhere;font-size:15px}
 #keyOut{font-size:20px;font-weight:700;line-height:1.3}
-#tip{position:absolute;z-index:3;left:12px;right:12px;top:12px;background:#fff1e8;color:#51200b;border-radius:12px;padding:10px 14px;font-size:15px;display:flex;gap:10px;align-items:center}
+#stack{position:absolute;z-index:3;left:12px;right:12px;top:12px;display:grid;gap:8px;pointer-events:none}#stack>*{pointer-events:auto}
+#lobby{list-style:none;margin:0 auto;padding:0;width:100%;max-width:520px;display:grid;gap:8px}
+#lobby li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 6px 24px #0006}
+#lobby b{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--hot);color:#2a0f04;font-size:20px}
+#lobby div{flex:1;line-height:1.3;overflow-wrap:anywhere}#lobby strong{display:block}#lobby small{font-size:14px;color:var(--soft)}
+#lobby button{flex:none;width:48px;height:48px;padding:0;border-radius:50%;display:grid;place-items:center}
+#lobby svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#lobby .yes{background:#176b4d;color:#fff}#lobby .no{background:var(--bad);color:#fff}
+#tip{background:#fff1e8;color:#51200b;border-radius:12px;padding:10px 14px;font-size:15px;display:flex;gap:10px;align-items:center}
 #tip span{flex:1}#tip button{min-height:44px;padding:0 12px}
 #bar{grid-column:1/-1;display:flex;justify-content:center;gap:8px;padding:10px 10px max(10px,env(safe-area-inset-bottom))}
 #bar button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:58px;width:82px;padding:0;font-size:13px;background:#164f4d;color:#fff;position:relative}
@@ -139,7 +147,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
       <div class="copy"><strong>2. Share this key another way</strong><span id="keyOut"></span><button id="copyKey">Copy</button></div>
       <p class="note">Send the key in a different trusted channel. You approve each new device. Keep the room on a personal device; use Reset room to revoke old invitations.</p><button class="plain" id="backupWait" type="button">Guest cannot connect? Try the fallback</button>
     </div></div>
-    <div id="tip" role="alert" hidden><span></span><button>OK</button></div>
+    <div id="stack"><ul id="lobby" aria-live="assertive" aria-label="Waiting to join"></ul><div id="tip" role="alert" hidden><span></span><button>OK</button></div></div>
   </div>
   <aside id="side" hidden>
     <header><button id="tabA" aria-selected="true">Agenda</button><button id="tabC" aria-selected="false">Chat</button><button id="closeSide">Close</button></header>
@@ -154,8 +162,6 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
     <button id="leave"><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg><span>Leave</span></button>
   </nav>
 </main>
-
-<dialog id="ask"><div><h2 id="askText"></h2><p class="note">They have the correct key. If you approve, this device can rejoin without asking again.</p><div class="row"><button id="no">Decline</button><button class="hot" id="yes">Approve</button></div></div></dialog>
 
 <dialog id="set"><div>
   <h2>Settings</h2>
@@ -174,6 +180,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
     <button id="rTest">Save and test relay</button><p class="note" id="rOut" role="status"></p>
   </div></details>
   <details id="resetBox"><summary>Reset room</summary><div><p class="note">This makes a new link and key. The old ones stop working, and approved devices must ask again.</p><button id="reset">Make a new link and key</button></div></details>
+  <details id="peopleBox"><summary>Manage who can join</summary><div><p class="note" id="okCount"></p><button id="forget">Remove guest and forget devices</button></div></details>
   <button id="setDone">Done</button>
 </div></dialog>
 
@@ -219,7 +226,9 @@ const prefs = Object.assign({q:3, hint:'motion', mic:'', cam:''}, load('prefs', 
 if (![0,1,2,3].includes(prefs.q)) prefs.q = 3;
 let myName = load('name', '');
 
-let peer = null, active = null, asking = null, on = false, secret = null, retry = 0, tries = 0, idTries = 0, blocked = '';
+const lobby = new Map(), turnedAway = new Map();
+let boxKey = null, knock = null, knockId = '', letIn = false;
+let peer = null, active = null, on = false, secret = null, retry = 0, tries = 0, idTries = 0, blocked = '';
 let badKeys = 0, lockedTill = 0, everConnected = false, startedAt = 0, theirName = '';
 
 const status = t => { $('status').textContent = t; };
@@ -240,6 +249,13 @@ const derive = async key => {
   return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:enc('justus4|'+room), iterations:300000}, base, {name:'HMAC', hash:'SHA-256', length:256}, false, ['sign','verify']);
 };
 const prints = d => [...new Set((d.sdp.match(/a=fingerprint:\S+ \S+/gi) || []).map(s => s.toUpperCase()))].sort().join(',');
+/* Lobby notes go through the connection server, so they are locked with the meeting key. */
+const seal = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)); return hex(iv)+hex(await crypto.subtle.encrypt({name:'AES-GCM', iv}, boxKey, enc(JSON.stringify(o)))); };
+const unseal = async h => {
+  if (typeof h !== 'string' || h.length > 2000 || !/^([0-9a-f]{2}){29,}$/.test(h)) return null;
+  const b = new Uint8Array(h.match(/../g).map(x => parseInt(x,16)));
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.slice(0,12)}, boxKey, b.slice(12)))); } catch { return null; }
+};
 const claim = (L, role) => {
   const pc = L.conn.peerConnection, a = prints(pc.localDescription), b = prints(pc.remoteDescription);
   if (!a || !b) throw Error('no fingerprint');
@@ -260,8 +276,8 @@ const drop = (L, quiet) => {
   const answered = !!(L.conn.peerConnection && L.conn.peerConnection.remoteDescription);
   try { L.conn.close(); } catch {}
   if (on && !quiet && !L.opened && !active) neverOpened(answered);
-  if (asking === L) { asking = null; if ($('ask').open) $('ask').close(); }
-  if (L === active) { active = null; endMedia(); if (on && !quiet) status(L.bye ? theirName+' left' : 'Reconnecting…'); draw(); }
+  for (const e of lobby.values()) if (e.L === L) e.L = null;
+  if (L === active) { active = null; endMedia(); if (on && !quiet) status(L.removed ? L.name+' was removed' : L.bye ? theirName+' left' : 'Reconnecting…'); draw(); }
   if (!isHost && on && !quiet) again(L.bye ? 4000 : 1500);
 };
 const hasRelay = () => !!(load('relay', null) || {}).url;
@@ -276,7 +292,7 @@ const neverOpened = answered => {
   status(isHost ? 'Guest could not get through' : 'Direct connection blocked. Trying again…');
   if (hasRelay()) tip('The connection is still blocked, even with your relay. Test the relay, and add it on the other device too.', 'Check relay', openRelay);
   else tip(blocked+'. Turn off any VPN, or add a relay on the host computer.', 'Add relay', openRelay);
-  draw();
+  drawLobby();
 };
 const fail = (L, t) => { tx(L, {t}); setTimeout(() => drop(L, true), 400); };
 
@@ -288,7 +304,7 @@ const wire = conn => {
     if (L.ok) return;
     drop(L);
   }, 30000);
-  if (isHost && !active && !asking) { blocked = ''; status('Someone is connecting…'); }
+  if (isHost && !active && !lobby.size) { blocked = ''; status('Someone is connecting…'); }
   conn.on('open', () => { L.opened = true; tries = 0; if (blocked) { blocked = ''; show('tip', false); draw(); } L.last = Date.now(); tx(L, {t:'hello', n:L.mine}); opened(); });
   conn.on('data', p => {
     if (L.dead || !p || typeof p.d !== 'string' || p.n > 60) return;
@@ -324,16 +340,17 @@ const rx = async (L, m) => {
   }
   if (isHost && m.t === 'me' && !L.device) {
     L.device = String(m.device).slice(0,64); L.name = String(m.name).slice(0,40) || 'Guest';
-    if (active && active.device !== L.device || asking && asking.device !== L.device) return fail(L, 'full');
-    if (asking) drop(asking, true);
+    if (active && active.device !== L.device) return fail(L, 'full');
+    if (turnedAway.get(L.device) > Date.now()) return fail(L, 'declined');
     if (host.ok.includes(L.device)) return admit(L);
-    asking = L; $('askText').textContent = L.name+' wants to join'; $('ask').showModal();
+    arrive(L.device, L.name, {L});
     return;
   }
+  if (isHost && !L.in) { if (m.t === 'bye') { lobby.delete(L.device); drawLobby(); drop(L, true); } return; }
   if (!isHost && !L.in) {
     if (m.t === 'ok') { L.in = true; L.name = String(m.name).slice(0,40) || 'Host'; join(L); }
     if (m.t === 'full') stop('Two people are already in this meeting.');
-    if (m.t === 'declined') stop('The host declined your request.');
+    if (m.t === 'declined') stop('The host did not let you in.');
     return;
   }
   if (L !== active) return;
@@ -342,15 +359,87 @@ const rx = async (L, m) => {
   if (m.t === 'chat') addChat(String(m.x).slice(0,2000), false);
   if (m.t === 'items' && Array.isArray(m.a)) mergeItems(m.a);
   if (m.t === 'restart' && isHost) offer(true);
+  if (!isHost && m.t === 'removed') return stop('The host removed you from the meeting.');
   if (m.t === 'bye') { L.bye = true; drop(L); }
 };
 const admit = L => {
   if (active) drop(active, true);
-  L.in = true; tx(L, {t:'ok', name:myName}); join(L);
+  lobby.delete(L.device); L.in = true; tx(L, {t:'ok', name:myName}); join(L); drawLobby();
 };
-$('yes').onclick = () => { const L = asking; asking = null; $('ask').close(); if (L && !L.dead) { host.ok = [...host.ok, L.device].slice(-10); save('host', host); admit(L); } };
-$('no').onclick = () => { const L = asking; asking = null; $('ask').close(); if (L) fail(L, 'declined'); };
-$('ask').addEventListener('cancel', e => { e.preventDefault(); $('no').click(); });
+
+/* ---------- waiting room ---------- */
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const chime = () => { try { const c = new AudioContext(), g = c.createGain(); g.gain.value = .07; g.connect(c.destination); [660,880].forEach((f,i) => { const o = c.createOscillator(); o.frequency.value = f; o.connect(g); o.start(c.currentTime+i*.16); o.stop(c.currentTime+i*.16+.14); }); setTimeout(() => c.close(), 800); } catch {} };
+const tell = async (id, k, n) => { // reaches the guest even when the direct path is blocked
+  if (!peer || !peer.open || !id) return;
+  try { const c = peer.connect(id, {metadata:{b:await seal({k, n})}, serialization:'json'}); if (c) { c.on('error', () => {}); setTimeout(() => c.close(), 4000); } } catch {}
+};
+const readKnock = async c => {
+  const o = c.metadata && await unseal(c.metadata.b);
+  if (!o || !on || typeof o.device !== 'string' || typeof o.name !== 'string') return;
+  const device = o.device.slice(0,64), name = o.name.slice(0,40) || 'Guest';
+  if (active && active.device !== device) return tell(c.peer, 'full', o.n);
+  if (active) return;
+  if (turnedAway.get(device) > Date.now()) return tell(c.peer, 'declined', o.n);
+  arrive(device, name, {peer:c.peer, n:o.n});
+};
+const arrive = (device, name, more) => {
+  const old = lobby.get(device), ok = host.ok.includes(device);
+  if (!old && lobby.size >= 5) return;
+  lobby.set(device, {ok, ...old, name, t:Date.now(), ...more});
+  if (!old && !ok) chime();
+  if (!active) status(ok ? 'Letting '+name+' in…' : name+' is waiting to join');
+  if (ok && more.peer) tell(more.peer, 'admitted', more.n);
+  drawLobby();
+};
+const answer = (device, yes) => {
+  const e = lobby.get(device); if (!e) return;
+  if (yes) {
+    host.ok = [...host.ok.filter(d => d !== device), device].slice(-10); save('host', host); e.ok = true;
+    if (e.L && e.L.ok && !e.L.dead) return admit(e.L);
+    tell(e.peer, 'admitted', e.n); status('Letting '+e.name+' in…');
+  } else {
+    lobby.delete(device); turnedAway.set(device, Date.now()+8000);
+    if (e.L && !e.L.dead) fail(e.L, 'declined'); else tell(e.peer, 'declined', e.n);
+    if (!active) { blocked = ''; show('tip', false); status('Waiting for your guest'); }
+  }
+  drawLobby();
+};
+const drawLobby = () => {
+  const ul = $('lobby'); ul.textContent = '';
+  for (const [device, e] of lobby) {
+    const li = document.createElement('li'), b = document.createElement('b'), d = document.createElement('div'), s = document.createElement('strong'), t = document.createElement('small');
+    b.textContent = e.name.trim().slice(0,1).toUpperCase(); s.textContent = e.name;
+    t.textContent = !e.ok ? 'wants to join' : blocked ? 'Approved, but the network is blocking the call' : 'Approved. Connecting…';
+    d.append(s, t); li.append(b, d);
+    for (const [cls, label, path, yes] of [['no', e.ok ? 'Cancel for ' : 'Do not let in ', 'M6 6l12 12M18 6L6 18', false], ['yes', 'Let in ', 'M5 13l5 5L19 7', true]]) {
+      if (yes && e.ok) continue;
+      const x = document.createElement('button'); x.className = cls; x.title = label+e.name; x.setAttribute('aria-label', label+e.name); x.innerHTML = svg(path);
+      x.onclick = () => { if (!yes && e.ok) { host.ok = host.ok.filter(o => o !== device); save('host', host); } answer(device, yes); }; li.append(x);
+    }
+    ul.append(li);
+  }
+  const n = [...lobby.values()].filter(e => !e.ok).length;
+  document.title = n ? '('+n+') Waiting to join · Just Us' : 'Just Us';
+  draw();
+};
+setInterval(() => { // a guest who left stops knocking
+  let gone = false;
+  for (const [k, e] of lobby) if (!(e.L && !e.L.dead) && Date.now()-e.t > 50000) { lobby.delete(k); gone = true; }
+  if (gone) { if (on && !active && !lobby.size) status('Waiting for your guest'); drawLobby(); }
+}, 3000);
+const readNote = async c => {
+  const o = c.metadata && await unseal(c.metadata.b); c.close();
+  if (!o || !on || active || o.n !== knockId) return;
+  if (o.k === 'declined') stop('The host did not let you in.');
+  if (o.k === 'full') stop('Two people are already in this meeting.');
+  if (o.k === 'admitted' && !letIn) { letIn = true; if (!blocked) status('The host let you in. Connecting…'); draw(); }
+};
+const countOk = () => { if (isHost) $('okCount').textContent = host.ok.length ? host.ok.length+(host.ok.length === 1 ? ' device can' : ' devices can')+' rejoin without asking.' : 'Every device must ask to join.'; };
+$('forget').onclick = () => {
+  host.ok = []; save('host', host); countOk();
+  if (active) { const L = active; turnedAway.set(L.device, Date.now()+8000); L.removed = true; tx(L, {t:'removed'}); setTimeout(() => { if (!L.dead) { drop(L, true); status(L.name+' was removed'); } }, 400); }
+};
 
 const join = L => {
   active = L; theirName = L.name; tries = 0; blocked = ''; everConnected = true;
@@ -371,10 +460,11 @@ const openPeer = () => {
   let p; try { p=peer=new Peer(id,{...SERVER,config:{iceServers:ice()},debug:0}); } catch { return stop('Direct-call setup failed. Try the server-assisted fallback.'); }
   clearTimeout(signalDeadline); signalDeadline=setTimeout(()=>{if(on && p===peer && !p.open && !active) tip('The connection server is unreachable or slow. Try the server-assisted fallback. The host must send a new invitation.', 'Fallback options', openFallbackOptions);},20000);
   p.on('open', () => { if (p !== peer) return; clearTimeout(signalDeadline); idTries = 0; if (isHost) { if (!active) status('Waiting for your guest'); } else if (!active) dial(); });
-  p.on('connection', c => { if (p === peer && isHost) wire(c); else c.close(); });
+  p.on('connection', c => { if (p !== peer) return c.close(); if (isHost) { wire(c); readKnock(c); } else readNote(c); });
   p.on('disconnected', () => setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2500));
   p.on('error', e => {
     if (p !== peer || !on) return;
+    if (e.type === 'peer-unavailable' && isHost) return;
     if (e.type === 'peer-unavailable') { status('Waiting for the host to start'); return again(4000); }
     if (e.type === 'unavailable-id') { if (++idTries > 4) tip('This room is already open in another tab or browser window. Close it there first.'); if (!active) status('Getting your room ready…'); }
     else if (e.type === 'webrtc') return;
@@ -389,13 +479,13 @@ const dial = () => {
   if (!peer || peer.destroyed) return openPeer();
   if (peer.disconnected) { try { peer.reconnect(); } catch {} return again(3000); }
   if (dialing && !dialing.dead) { dialing.dead = true; clearTimeout(dialing.timer); try { dialing.conn.close(); } catch {} }
-  if (!everConnected && !blocked) status('Connecting…');
-  dialing = wire(peer.connect('justus4-'+room, {reliable:true, serialization:'json'}));
+  if (!everConnected && !blocked) status(letIn ? 'The host let you in. Connecting…' : 'Asking to join…');
+  dialing = wire(peer.connect('justus4-'+room, {reliable:true, serialization:'json', metadata:{b:knock}}));
 };
 const again = ms => { clearTimeout(retry); if (on && !isHost) retry = setTimeout(dial, ms); };
 
 setInterval(() => {
-  for (const L of new Set([active, asking, isHost?null:dialing])) if (L && L.ok && !L.dead) {
+  for (const L of new Set([active, ...[...lobby.values()].map(e => e.L), isHost?null:dialing])) if (L && L.ok && !L.dead) {
     tx(L, {t:'ping'});
     if (Date.now()-L.last > 12000) drop(L);
   }
@@ -532,13 +622,13 @@ setInterval(async () => {
 /* ---------- screen drawing ---------- */
 const draw = () => {
   const inCall = !!active;
-  show('invite', on && isHost && !inCall && !everConnected);
+  show('invite', on && isHost && !inCall && !everConnected && !lobby.size);
   const wait = on && !inCall && !(isHost && !everConnected);
   show('them', inCall && their.cam); show('screen', inCall && their.screen);
   $('them').className = their.screen ? 'small' : 'main';
   show('who', wait || inCall && !their.cam && !their.screen);
   $('initial').textContent = (theirName || '?').trim().slice(0,1).toUpperCase();
-  $('whoText').textContent = inCall ? theirName+(their.mic ? '' : ' (muted)') : blocked && !isHost ? blocked : theirName ? 'Waiting for '+theirName : 'Your meeting starts when the host lets you in';
+  $('whoText').textContent = inCall ? theirName+(their.mic ? '' : ' (muted)') : blocked && !isHost ? blocked : theirName ? 'Waiting for '+theirName : letIn ? 'The host let you in. Connecting…' : 'Waiting for the host to let you in';
   const mine = camOn ? camT : null, v = $('me');
   if ((v.srcObject && v.srcObject.getVideoTracks()[0]) !== (mine||undefined)) v.srcObject = mine ? new MediaStream([mine]) : null;
   show('me', !!mine && !(isHost && !inCall && !everConnected));
@@ -592,7 +682,7 @@ const listDevices = async () => {
     $(sel).value = prefs[k]; if ($(sel).selectedIndex < 0) $(sel).value = '';
   }
 };
-const openSet = () => { $('quality').value = prefs.q; $('hint').value = prefs.hint; const r = load('relay', {}) || {}; $('rUrl').value = r.url||''; $('rUser').value = r.user||''; $('rCred').value = r.cred||''; show('resetBox', isHost); listDevices(); if (!$('set').open) $('set').showModal(); };
+const openSet = () => { $('quality').value = prefs.q; $('hint').value = prefs.hint; const r = load('relay', {}) || {}; $('rUrl').value = r.url||''; $('rUser').value = r.user||''; $('rCred').value = r.cred||''; show('resetBox', isHost); show('peopleBox', isHost); countOk(); listDevices(); if (!$('set').open) $('set').showModal(); };
 const openRelay = () => { openSet(); $('relayBox').open = true; };
 const openFallbackOptions = () => { openSet(); const d=$('backupCall').closest('details'); if(d) d.open=true; };
 const switchFallback = () => { if(on && !confirm('Leave the direct call and open the fallback? The host must send a new invitation.')) return; leave(); location.assign(new URL('fallback.html',location.href).href); };
@@ -632,7 +722,7 @@ $('rTest').onclick = async () => {
     out.textContent = await ok ? (on ? active ? 'Relay works. Leave and rejoin to use it.' : 'Relay works. Reconnecting with it now.' : 'Relay works. It will be used when you join.') : 'Saved, but this network could not use the relay. Check the address, username, and credential.';
   } catch { out.textContent = 'That relay address is not valid.'; }
   if (t) t.close();
-  if (on && !active && !asking) { tries = 0; blocked = ''; show('tip', false); draw(); status('Reconnecting with the relay…'); openPeer(); }
+  if (on && !active) { tries = 0; blocked = ''; show('tip', false); draw(); status('Reconnecting with the relay…'); openPeer(); }
 };
 $('reset').onclick = () => { leave(); save('host', {room:rand(12), key:newKey(), ok:[]}); location.replace(location.href.split('#')[0]); };
 
@@ -645,18 +735,18 @@ let lock = null;
 const awake = async () => { try { if (on && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch {} };
 document.addEventListener('visibilitychange', () => { awake(); if (on && document.visibilityState === 'visible') { play(); if (!isHost && !active && !(dialing && dialing.ok && !dialing.dead)) again(300); } });
 addEventListener('online', () => { if (on && !isHost && !active) again(500); });
-addEventListener('pagehide', () => tx(active, {t:'bye'}));
+addEventListener('pagehide', () => { tx(active, {t:'bye'}); if (!isHost && dialing && dialing !== active && dialing.ok) tx(dialing, {t:'bye'}); });
 
 const leave = () => {
   if (!on) return;
-  tx(active, {t:'bye'}); on = false; clearTimeout(retry); clearTimeout(signalDeadline);
+  tx(active, {t:'bye'}); if (!isHost && dialing && dialing !== active && dialing.ok) tx(dialing, {t:'bye'}); on = false; clearTimeout(retry); clearTimeout(signalDeadline);
   const p = peer; peer = null; setTimeout(() => p && p.destroy(), 250);
-  for (const L of [active, asking, dialing]) if (L) { L.dead = true; clearTimeout(L.timer); }
-  active = asking = dialing = null; endMedia();
+  for (const L of [active, dialing, ...[...lobby.values()].map(e => e.L)]) if (L) { L.dead = true; clearTimeout(L.timer); }
+  active = dialing = null; lobby.clear(); turnedAway.clear(); letIn = false; boxKey = null; drawLobby(); endMedia();
   for (const t of [micT,camT,scrT,scrA]) if (t) { t.onended = null; t.stop(); }
   micT = camT = scrT = scrA = null; secret=null; if(guest){guest.key='';$('keyIn').value='';} items=[]; $('chat').textContent=''; const empty=document.createElement('li');empty.className='empty';empty.textContent='Messages disappear when you leave.';$('chat').append(empty); autoLevel=1;healthySamples=0;everConnected = false; startedAt = 0; theirName = ''; tries = 0; blocked = '';
   try { lock && lock.release(); } catch {}
-  for (const d of ['ask','set']) if ($(d).open) $(d).close();
+  if ($('set').open) $('set').close();
   $('me').srcObject = null; show('tip', false); show('side', false); show('call', false); show('start', true); $('go').disabled = false;
 };
 const stop = msg => { leave(); $('startErr').textContent = msg; show('startErr', true); };
@@ -672,7 +762,7 @@ $('startForm').onsubmit = async e => {
   $('go').disabled = true;
   if (!isHost) guest.key = '';
   on = true; everConnected = false; startedAt = 0; prev = {lost:0, got:0};
-  try { await Promise.all([takeMedia(), derive(key).then(k => { secret = k; })]); } catch { leave(); return bad('The secure call could not start. Reload this page in Safari or Chrome.'); }
+  try { await Promise.all([takeMedia(), derive(key).then(async k => { secret = k; boxKey = await crypto.subtle.importKey('raw', await crypto.subtle.sign('HMAC', k, enc('lobby-box')), 'AES-GCM', false, ['encrypt','decrypt']); if (!isHost) { knockId = rand(8); knock = await seal({name:myName, device:guest.device, n:knockId}); } })]); } catch { leave(); return bad('The secure call could not start. Reload this page in Safari or Chrome.'); }
   show('start', false); show('call', true); status(isHost ? 'Opening your room…' : 'Connecting…');
   $('linkOut').textContent = inviteUrl(); if (isHost) $('keyOut').textContent = host.key;
   show('share', !!navigator.mediaDevices.getDisplayMedia);
