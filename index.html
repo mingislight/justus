@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PkvWh7mPggHr4NES8hKP3wy4nfZWjuv9JNw9wVjrtZY=' 'sha256-iQdwoJRhwLk4p0ZsQABfevejaGdiMVTvnhMSeOZhLl0='; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src blob:; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PkvWh7mPggHr4NES8hKP3wy4nfZWjuv9JNw9wVjrtZY=' 'sha256-Eu31S/o4US6lWzxV/kn0Cr4CEDmUp+CxdC1JjOBKA/k='; style-src 'unsafe-inline'; connect-src https://0.peerjs.com wss://0.peerjs.com; media-src blob:; img-src data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="theme-color" content="#0e3b3a">
 <style>
 :root{--deep:#0e3b3a;--deeper:#082726;--panel:#f6f9f4;--ink:#10292a;--soft:#4c6564;--line:#cfdcd6;--hot:#ff7a45;--mist:#cfe6df;--bad:#c2321a}
@@ -166,6 +166,8 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   <details><summary>Switch connection method</summary><div><p class="note">The server-assisted fallback uses LiveKit Meet with media encryption. The host must make a fresh room and share its new link and key. This will end the direct call on this device. The public demo has no guaranteed availability or two-person limit.</p><button id="backupCall" type="button">Open server-assisted fallback</button></div></details>
   <details id="relayBox"><summary>Calls blocked? Add a relay</summary><div>
     <p class="note">Use a trusted TURN server when direct calls fail. Relay credentials stay in this browser. Adding the same relay on both devices gives the best chance.</p>
+    <label>Paste the whole ICE servers array from Metered<textarea id="rPaste" rows="3" autocapitalize="none" autocomplete="off" spellcheck="false" style="width:100%;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-size:16px"></textarea></label>
+    <p class="note">Or fill in the three boxes yourself.</p>
     <label>Address<input id="rUrl" placeholder="turns:example.com:443?transport=tcp" autocapitalize="none" spellcheck="false"></label>
     <label>Username<input id="rUser" autocapitalize="none" spellcheck="false"></label>
     <label>Credential<input id="rCred" type="password" autocomplete="off"></label>
@@ -225,11 +227,11 @@ let tipAction = null;
 const tip = (t, label='OK', act=null) => { $('tip').firstElementChild.textContent = t; $('tip').lastElementChild.textContent = label; tipAction = act; show('tip', true); };
 $('tip').lastElementChild.onclick = () => { show('tip', false); if (tipAction) tipAction(); };
 
+const relayUrls = u => String(u).split(/[\s,]+/).filter(Boolean);
 const ice = () => {
-  const list = [...(peerjs.util.defaultConfig.iceServers || []), {urls:'stun:stun.cloudflare.com:3478'}];
-  const r = load('relay', null);
-  if (r && r.url) list.unshift({urls:r.url, username:r.user, credential:r.cred});
-  return list;
+  const r = load('relay', null), stun = {urls:'stun:stun.cloudflare.com:3478'};
+  if (r && r.url) return [{urls:relayUrls(r.url), username:r.user, credential:r.cred}, {urls:'stun:stun.l.google.com:19302'}, stun];
+  return [...(peerjs.util.defaultConfig.iceServers || []), stun];
 };
 
 /* ---------- key check: proves both sides know the key AND that nobody sits in the middle ---------- */
@@ -273,7 +275,7 @@ const neverOpened = answered => {
   blocked = isHost ? 'Your guest tried to join, but a network blocked the direct connection' : 'A network is blocking the direct connection to the host';
   status(isHost ? 'Guest could not get through' : 'Direct connection blocked. Trying again…');
   if (hasRelay()) tip('The connection is still blocked, even with your relay. Test the relay, and add it on the other device too.', 'Check relay', openRelay);
-  else tip(blocked+'. Turn off any VPN, put both devices on the same Wi-Fi, or add a relay.', 'Add relay', openRelay);
+  else tip(blocked+'. Turn off any VPN, or add a relay on the host computer.', 'Add relay', openRelay);
   draw();
 };
 const fail = (L, t) => { tx(L, {t}); setTimeout(() => drop(L, true), 400); };
@@ -407,7 +409,7 @@ const Q = [{cam:250e3, down:2, scr:1e6}, {cam:700e3, down:1.5, scr:2e6}, {cam:15
 const beginMedia = () => {
   endMedia();
   const p = pc = new RTCPeerConnection({iceServers:ice()}), L = active;
-  mediaDeadline=setTimeout(()=>{if(on && p===pc && p.connectionState!=='connected'){status('Media connection is taking longer than expected');tip('The media connection may be blocked. Try a trusted TURN relay or the server-assisted fallback.', 'Fallback options', openFallbackOptions);}},25000);
+  mediaDeadline=setTimeout(()=>{if(on && p===pc && p.connectionState!=='connected'){status('Media connection is taking longer than expected');tip('The media connection may be blocked. Add a relay, or check the one you saved.', 'Add relay', openRelay);}},25000);
   p.onicecandidate = e => { if (p === pc && e.candidate) tx(L, {t:'sig', c:e.candidate.toJSON()}); };
   p.onconnectionstatechange = () => {
     if (p !== pc) return;
@@ -610,14 +612,21 @@ const swap = async (kind, id) => {
   } catch { tip('That device could not be opened.'); }
 };
 $('micSel').onchange = e => swap('mic', e.target.value); $('camSel').onchange = e => swap('cam', e.target.value);
+// Reads the block Metered shows, fills the boxes, then tests it at once.
+$('rPaste').oninput = () => {
+  const x = $('rPaste').value, pick = k => (x.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)')) || [])[1];
+  const urls = [...new Set(x.match(/turns?:[\w.-]+(?::\d+)?(?:\?transport=(?:udp|tcp))?/g) || [])], user = pick('username'), cred = pick('credential');
+  if (!urls.length || !user || !cred) { $('rOut').textContent = x.trim() ? 'That does not include an address, username, and credential. Copy the whole ICE servers array.' : ''; return; }
+  $('rUrl').value = urls.join(' '); $('rUser').value = user; $('rCred').value = cred; $('rPaste').value = ''; $('rTest').click();
+};
 $('rTest').onclick = async () => {
   const r = {url:$('rUrl').value.trim(), user:$('rUser').value.trim(), cred:$('rCred').value.trim()}, out = $('rOut');
   if (!r.url) { save('relay', null); out.textContent = 'Relay removed.'; return; }
-  if (!/^turns?:/.test(r.url)) { out.textContent = 'The address must start with turn: or turns:'; return; }
+  if (!relayUrls(r.url).every(u => /^turns?:[\w.-]+(:\d+)?(\?transport=(udp|tcp))?$/.test(u))) { out.textContent = 'The address must start with turn: or turns:'; return; }
   save('relay', r); out.textContent = 'Testing…';
   let t;
   try {
-    t = new RTCPeerConnection({iceServers:[{urls:r.url, username:r.user, credential:r.cred}], iceTransportPolicy:'relay'});
+    t = new RTCPeerConnection({iceServers:[{urls:relayUrls(r.url), username:r.user, credential:r.cred}], iceTransportPolicy:'relay'});
     const ok = new Promise(res => { t.onicecandidate = e => { if (e.candidate && / typ relay /.test(e.candidate.candidate)) res(true); }; setTimeout(() => res(false), 10000); });
     t.createDataChannel('x'); await t.setLocalDescription(await t.createOffer());
     out.textContent = await ok ? (on ? active ? 'Relay works. Leave and rejoin to use it.' : 'Relay works. Reconnecting with it now.' : 'Relay works. It will be used when you join.') : 'Saved, but this network could not use the relay. Check the address, username, and credential.';
